@@ -1,0 +1,76 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Milk Diary</title><link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><meta name="theme-color" content="#14503c">
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px system-ui,sans-serif;background:#eef4f0;color:#17251f}
+header{background:#14503c;color:#fff;padding:14px;display:flex;gap:12px;align-items:center}header img{width:52px;height:52px;border-radius:50%}h1{font-size:20px;margin:0}
+main{max-width:520px;margin:auto;padding:12px}section{background:#fff;border-radius:12px;padding:12px;margin-bottom:12px}
+input,button{font:inherit;padding:11px;border-radius:8px;border:1px solid #aac0b5;width:100%}input{margin:4px 0 8px}
+button{background:#14503c;color:#fff;border:0}.row{display:flex;gap:8px}.q button{padding:18px 4px;font-weight:700}.alt{background:#dce9e2;color:#14503c}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 2px;border-bottom:1px solid #dde6e1;text-align:right}td:first-child,th:first-child{text-align:left}
+td button{width:auto;padding:3px 9px}#tot{font-size:22px;font-weight:700}[hidden]{display:none!important}
+</style></head><body>
+<header><img src="icon-192.png" alt=""><div><h1>Milk Diary</h1><div id="who"></div></div></header>
+<main>
+<section id="reg" hidden><b>Registration</b>
+<input id="name" placeholder="Customer name"><input id="mob" inputmode="numeric" maxlength="10" placeholder="Mobile number (10 digits)">
+<input id="price" type="number" inputmode="decimal" placeholder="Milk price per litre (₹)">
+<input id="pin" type="password" inputmode="numeric" maxlength="6" placeholder="Create PIN (4–6 digits)">
+<button onclick="register()">Register</button></section>
+<div id="app" hidden>
+<section><label>Date<input id="date" type="date"></label>
+<div class="row q"><button onclick="add(250)">+ 250 ml</button><button onclick="add(500)">+ 500 ml</button><button onclick="add(1000)">+ 1 L</button></div>
+<p id="day"></p></section>
+<section><label>Month<input id="month" type="month"></label><div id="tot"></div>
+<table><thead><tr><th>Date</th><th>Qty</th><th>Rate</th><th>Amount</th><th>Total</th><th></th></tr></thead><tbody id="rows"></tbody></table></section>
+<section><button onclick="bill()">Download bill (PDF)</button></section>
+<section><b id="rate"></b>
+<input id="opin" type="password" inputmode="numeric" placeholder="Enter PIN to edit">
+<input id="nprice" type="number" inputmode="decimal" placeholder="New price per litre (₹)">
+<label><input type="checkbox" id="all" style="width:auto"> Also apply to the selected month’s entries</label>
+<button class="alt" onclick="setPrice()">Update price</button></section>
+</div></main>
+<script>
+const $=i=>document.getElementById(i),KEY='milkDiary';
+let D=null;try{D=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){alert('Could not save. Check phone storage.')}};
+const money=n=>n.toFixed(2),qty=m=>m<1000?m+' ml':m/1000+' L',dmy=d=>d.split('-').reverse().join('-');
+const now=new Date(),today=new Date(now-now.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+$('date').value=today;$('month').value=today.slice(0,7);
+function register(){const n=$('name').value.trim(),m=$('mob').value,p=+$('price').value,k=$('pin').value;
+if(!n||!/^\d{10}$/.test(m)||!(p>0)||!/^\d{4,6}$/.test(k))return alert('Enter name, 10-digit mobile, price and a 4–6 digit PIN.');
+D={n,m,p,k,e:{}};save();show()}
+function add(q){const d=$('date').value;if(!d)return;const x=D.e[d]||{q:0,a:0};x.q+=q;x.a+=q*D.p/1000;D.e[d]=x;$('month').value=d.slice(0,7);save();show()}
+function del(d){if(confirm('Delete entry for '+dmy(d)+'?')){delete D.e[d];save();show()}}
+function list(){let c=0,q=0;const r=Object.keys(D.e).filter(d=>d.startsWith($('month').value)).sort().map(d=>{const x=D.e[d];c+=x.a;q+=x.q;return{d,q:x.q,r:x.a*1000/x.q,a:x.a,c}});return{r,c,q}}
+function show(){$('reg').hidden=!!D;$('app').hidden=!D;if(!D)return;
+$('who').textContent=D.n+', '+D.m;$('rate').textContent='Price: ₹'+money(D.p)+' per litre';
+const x=D.e[$('date').value];$('day').textContent=x?'This day: '+qty(x.q)+', ₹'+money(x.a):'No milk entered for this day.';
+const L=list();$('tot').textContent=L.q/1000+' L, ₹'+money(L.c);
+$('rows').innerHTML=L.r.map(e=>`<tr><td>${dmy(e.d).slice(0,5)}</td><td>${qty(e.q)}</td><td>${money(e.r)}</td><td>${money(e.a)}</td><td>${money(e.c)}</td><td><button class="alt" aria-label="Delete" onclick="del('${e.d}')">×</button></td></tr>`).join('')}
+function setPrice(){const p=+$('nprice').value;if($('opin').value!==D.k)return alert('Wrong PIN');if(!(p>0))return alert('Enter a valid price');
+D.p=p;if($('all').checked)list().r.forEach(e=>D.e[e.d].a=e.q*p/1000);$('opin').value=$('nprice').value='';$('all').checked=false;save();show();alert('Price updated')}
+function bill(){const L=list();if(!L.r.length)return alert('No entries in this month.');
+const c=document.createElement('canvas'),W=1240,H=1754;c.width=W;c.height=H;const g=c.getContext('2d');
+g.fillStyle='#fff';g.fillRect(0,0,W,H);g.fillStyle='#000';
+const t=(s,x,y,size,al='left',b='')=>{g.font=`${b} ${size}px sans-serif`;g.textAlign=al;g.fillText(s,x,y,1080)};
+t('Milk bill',W/2,110,52,'center','bold');t('Customer: '+D.n,80,190,32);t('Mobile: '+D.m,80,235,32);
+t('Month: '+$('month').value.split('-').reverse().join('-'),W-80,235,32,'right');
+const h=Math.min(52,1300/(L.r.length+1)),f=h*.6,X=[80,500,700,930,1160];let y=290;
+const line=()=>g.fillRect(80,y,1080,2);
+const row=(v,b)=>{v.forEach((s,i)=>t(s,X[i],y+h*.72,f,i?'right':'left',b));y+=h;line()};
+line();row(['Date','Quantity','Price/L (₹)','Amount (₹)','Cumulative (₹)'],'bold');
+L.r.forEach(e=>row([dmy(e.d),qty(e.q),money(e.r),money(e.a),money(e.c)]));
+t('Total milk: '+L.q/1000+' L',80,y+60,34,'left','bold');t('Total bill: ₹'+money(L.c),1160,y+60,40,'right','bold');
+pdf(c.toDataURL('image/jpeg',.92))}
+function pdf(url){const img=atob(url.split(',')[1]),ops='q 595 0 0 842 0 0 cm /I Do Q';
+const o=['<</Type/Catalog/Pages 2 0 R>>','<</Type/Pages/Kids[3 0 R]/Count 1>>',
+'<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</XObject<</I 4 0 R>>>>/Contents 5 0 R>>',
+`<</Type/XObject/Subtype/Image/Width 1240/Height 1754/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${img.length}>>\nstream\n${img}\nendstream`,
+`<</Length ${ops.length}>>\nstream\n${ops}\nendstream`];
+let s='%PDF-1.4\n';const at=o.map((b,i)=>{const p=s.length;s+=`${i+1} 0 obj\n${b}\nendobj\n`;return p});
+const x=s.length;s+='xref\n0 6\n0000000000 65535 f \n'+at.map(p=>String(p).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`;
+const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([Uint8Array.from(s,ch=>ch.charCodeAt(0))],{type:'application/pdf'}));
+a.download=`milk-bill-${$('month').value}.pdf`;a.click()}
+$('date').onchange=()=>{$('month').value=$('date').value.slice(0,7);show()};$('month').onchange=show;show();
+if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
+</script></body></html>
